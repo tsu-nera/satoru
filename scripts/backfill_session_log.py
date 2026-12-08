@@ -153,7 +153,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument('--dry-run', action='store_true', help='対応付け結果だけ表示して計算しない')
     parser.add_argument('--folder-id', default=os.getenv('GDRIVE_FOLDER_ID_MUSE'))
     parser.add_argument('--credentials', default=os.getenv('GDRIVE_CREDENTIALS'))
-    parser.add_argument('--log-path', type=Path, default=default_log_path())
+    parser.add_argument('--log-path', type=Path, default=None, help='省略時は $SATORU_SESSION_LOG')
     parser.add_argument('--warmup', type=float, default=1.0, help='ウォームアップ除外（分）')
     args = parser.parse_args(argv)
 
@@ -161,6 +161,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         print('エラー: --folder-id または GDRIVE_FOLDER_ID_MUSE が必要です', file=sys.stderr)
         return 1
 
+    if args.log_path is None:
+        args.log_path = default_log_path()
     log_df = read_session_log(args.log_path)
     version = get_pipeline_version()
     targets, skipped = select_targets(log_df, version, args.since, args.until, args.force)

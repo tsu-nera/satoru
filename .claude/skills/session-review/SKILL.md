@@ -36,7 +36,7 @@ ls ~/repo/dailybuild-private/reports/meditation/journal/*-W*.md | tail -2 | xarg
 
 `scripts/run_analysis.sh` が「取得 → 最新Muse CSV選択 → 同一タイムスタンプのSelfLoops自動マッチング → レポート生成」を一括で担う。出力は `tmp/REPORT.md` と `tmp/img/*.png`。
 
-出力の読み手で役割を分ける。`tmp/REPORT.md` は agent が読む1回の詳細（区間・帯域・品質・図）で、本人には案内しない。本人が見るのは Grafana の瞑想画面（回をまたいだ推移と各回の要約の数字。dailybuild が `logs/session_log.csv` から作る）、解釈はチャットで伝える。
+出力の読み手で役割を分ける。`tmp/REPORT.md` は agent が読む1回の詳細（区間・帯域・品質・図）で、本人には案内しない。本人が見るのは Grafana の瞑想画面（回をまたいだ推移と各回の要約の数字。dailybuild が `$SATORU_SESSION_LOG` から作る）、解釈はチャットで伝える。
 
 ```bash
 cd /home/tsu-nera/repo/satoru
@@ -54,7 +54,7 @@ bash scripts/run_analysis.sh --fetch          # 取得あり（--date指定時�
 **落とし穴:**
 - fetch は `.env` の `GDRIVE_CREDENTIALS`・`GDRIVE_FOLDER_ID_MUSE`・`GDRIVE_FOLDER_ID_SELFLOOPS` が必須。`.env` が無い／認証エラーが出たら、その旨を報告し `--no-fetch` で手元データを使うよう促す（勝手に `.env` を作らない）。
 - SelfLoops が見つからない場合は EEG のみで生成される。これは正常動作。レビューでは HRV セクションが欠落する前提で扱う。
-- セッションログ `logs/session_log.csv` に自動 upsert される（`SAVE_TO` 既定は `csv`）。timestamp キーなので再実行しても重複しない。
+- セッションログ `$SATORU_SESSION_LOG`（satoru の `.env` で指定。private の dailybuild-private にある）に自動 upsert される（`SAVE_TO` 既定は `csv`）。timestamp キーなので再実行しても重複しない。
 
 エラーが出たら握りつぶさず内容を報告する。
 
@@ -150,7 +150,7 @@ uv run python scripts/eval_progress.py
 
 レビューを出したらすぐ `journal` スキルを呼び、dailybuild-private の瞑想 journal（週ファイル）に残して push する。**確認を取らずに実行する。**
 
-レポートの数値は `logs/session_log.csv` にあるので再掲しない。ジャーナルに書くのは文脈・解釈・次に試すことだけ。
+レポートの数値は `$SATORU_SESSION_LOG` にあるので再掲しない。ジャーナルに書くのは文脈・解釈・次に試すことだけ。
 
 **文脈（意図・体調）が不明でも聞かない（瞑想の種類と主観評価だけは Step 2.5 で聞く）。「未確認」と書いて先に進む。** 毎セッション問診されるコストのほうが、文脈が埋まる利益より大きい。ユーザーが自分から話した分だけ書く。
 
@@ -166,13 +166,17 @@ rm "$CSV_PATH"   # run_analysis.sh が出力した「使用するCSVファイル
 
 ## Step 6: セッションログの反映
 
-**確認を取らずに実行する。** dailybuild（vaio）は satoru の `logs/session_log.csv` を読むだけのデータソースとして扱う。push・pull・瞑想画面の CSV の作り直しまでで1セット。
+**確認を取らずに実行する。** dailybuild（vaio）は `$SATORU_SESSION_LOG` を読むだけのデータソースとして扱う。push・pull・瞑想画面の CSV の作り直しまでで1セット。
 
-1. `logs/session_log.csv` だけを main に直接 commit・push する（`/direct-commit`）。journal は Step 4 で dailybuild-private に push 済み（satoru には置かない）
-2. `ssh vaio 'git -C ~/repo/satoru pull --ff-only && cd ~/repo/dailybuild && uv run python scripts/toggl.py push --days 1 && uv run python scripts/toggl.py fetch-focus && uv run python scripts/dashboard.py build --only meditation'`（Grafana の瞑想画面の CSV を作り直す）。時間・回数のグラフは session_log ではなく Toggl Focus の「瞑想」を数えるので、push（`satoru_meditation` ソース）と fetch-focus を飛ばすと回ごとの表だけ載って時間は 0 のまま。失敗したら数秒おいて1回リトライし、それでも駄目なら報告だけして終える（vaio の daily-fetch でも pull・作り直しされる）
+1. `$SATORU_SESSION_LOG` を含むリポジトリで、そのファイルだけを commit・push する。値はシェルに無いので satoru の `.env` から読む:
+   ```bash
+   LOG=$(sed -n 's/^SATORU_SESSION_LOG=//p' .env); LOG="${LOG/#\~/$HOME}"
+   git -C "$(dirname "$LOG")" add "$LOG" && git -C "$(dirname "$LOG")" commit -q -m "data: YYYY-MM-DD の瞑想セッションを session_log に追加" -- "$LOG" && git -C "$(dirname "$LOG")" pull --rebase --autostash -q && git -C "$(dirname "$LOG")" push -q
+   ```
+2. `ssh vaio 'LOG=$(sed -n "s/^SATORU_SESSION_LOG=//p" ~/repo/satoru/.env); LOG="${LOG/#\~/$HOME}"; git -C "$(dirname "$LOG")" pull --rebase --autostash -q && cd ~/repo/dailybuild && uv run python scripts/toggl.py push --days 1 && uv run python scripts/toggl.py fetch-focus && uv run python scripts/dashboard.py build --only meditation'`（Grafana の瞑想画面の CSV を作り直す）。時間・回数のグラフは session_log ではなく Toggl Focus の「瞑想」を数えるので、push（`satoru_meditation` ソース）と fetch-focus を飛ばすと回ごとの表だけ載って時間は 0 のまま。失敗したら数秒おいて1回リトライし、それでも駄目なら報告だけして終える（vaio の daily-fetch でも pull・作り直しされる）
 
 ## スコープ（v1）
 
 - 単発セッションのレビューに絞る。
-- 過去セッションとの横断比較は `logs/session_log.csv` を読んで行う。生データから計算し直す必要があるときは `data/muse/` ではなく scratchpad に落とす（`fetch_from_gdrive.py --download <date> --output <scratchpad>`）。`data/muse/` に混ぜると消してよいものの区別がつかなくなる。ただしaperiodic系の列は2026-08-27以降の行にしか入っていない（Sheets運用時代に一度も書かれなかったため）。
+- 過去セッションとの横断比較は `$SATORU_SESSION_LOG` を読んで行う。生データから計算し直す必要があるときは `data/muse/` ではなく scratchpad に落とす（`fetch_from_gdrive.py --download <date> --output <scratchpad>`）。`data/muse/` に混ぜると消してよいものの区別がつかなくなる。ただしaperiodic系の列は2026-08-27以降の行にしか入っていない（Sheets運用時代に一度も書かれなかったため）。
 - レビュー結果は `journal` スキルで dailybuild-private の瞑想 journal（週ファイル）に蓄積する（Step 4）。

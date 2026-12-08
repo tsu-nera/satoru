@@ -13,11 +13,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.env import load_env
 from lib.meditation_types import load_types
 from lib.session_log import read_session_log
 
 
 def main():
+    load_env()
     df = read_session_log()
     for col in ('meditation_type', 'focus_rating'):
         if col not in df.columns:

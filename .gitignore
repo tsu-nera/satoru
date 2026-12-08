@@ -38,9 +38,6 @@ private/
 dashboard/
 
 .env
-# セッションログはgit管理する（*.csv の除外に対する例外）
-!logs/session_log.csv
-!logs/resonance_log.csv
 
 # Claude Code のエージェント用 worktree
 .claude/worktrees/
@@ -48,3 +45,7 @@ CLAUDE.local.md
 
 # 瞑想のセッション journal は dailybuild-private/reports/meditation/journal/（satoru は PUBLIC）
 reports/journal/
+
+# セッションログ・共鳴呼吸ログは private のデータリポジトリに置く（SATORU_SESSION_LOG / SATORU_RESONANCE_LOG）
+logs/session_log.csv
+logs/resonance_log.csv
