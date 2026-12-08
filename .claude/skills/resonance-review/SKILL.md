@@ -30,9 +30,9 @@ cd ~/repo/satoru && uv run python scripts/elitehrv.py import '<リンク>'
 uv run python scripts/elitehrv.py analyze --drive --practice rf+metta
 ```
 
-CSV に無い reading だけを処理し、`logs/resonance_log.csv` に upsert する。practice は biofeedback にだけ付く。手元に生データは置かない（Drive が正本、iiyama と vaio のどちらでも同じ手順）。
+CSV に無い reading だけを処理し、`$SATORU_RESONANCE_LOG`（satoru の `.env` で指定）に upsert する。practice は biofeedback にだけ付く。手元に生データは置かない（Drive が正本、iiyama と vaio のどちらでも同じ手順）。
 
-「0 / N readings」で処理済みの reading を見直すときは、表は出ないので `logs/resonance_log.csv` の行を読む（2分区間は CSV に無い）。
+「0 / N readings」で処理済みの reading を見直すときは、表は出ないので `$SATORU_RESONANCE_LOG` の行を読む（2分区間は CSV に無い）。
 
 ## 3. レビュー（数行）
 
@@ -63,4 +63,4 @@ readiness（約2.5分）は時間領域だけ。同じ kind の過去と比べ�
 - **次に試すこと**: あれば
 ```
 
-最後に `logs/resonance_log.csv` を main に直接 commit する（`/direct-commit`）。push しないと別の PC から前回比較ができない。
+最後に `$SATORU_RESONANCE_LOG` を含むリポジトリで、そのファイルだけを commit・push する（値は satoru の `.env` の `SATORU_RESONANCE_LOG=`、`~` は `$HOME` に展開。手順は session-review の Step 6 と同じ）。push しないと別の PC から前回比較ができない。

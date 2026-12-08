@@ -29,6 +29,7 @@ from lib import (
     generate_session_summary,
     load_mind_monitor_csv,
 )
+from lib.env import load_env
 
 # 解析ステップ（fNIRS / 動作+心拍 / HRV / 呼吸 / EEGスペクトル / Statistical DF /
 # セグメント / 総合スコア / ログ保存）
@@ -258,6 +259,7 @@ def run_full_analysis(data_path, output_dir, save_to='none', warmup_minutes=1.0,
 
 def main():
     """メイン処理"""
+    load_env()
     parser = argparse.ArgumentParser(
         description='Muse各種センサーデータ（EEG、fNIRS、ECG、IMU）の統合的な瞑想分析とレポート生成'
     )
@@ -280,7 +282,7 @@ def main():
         default='none',
         help=(
             'セッションログの保存先: none=保存しない, '
-            'csv=logs/session_log.csv に upsert'
+            'csv=$SATORU_SESSION_LOG に upsert'
         )
     )
     parser.add_argument(

@@ -3,7 +3,7 @@
 Elite HRV の reading（1 txt = 1 reading）を分析して表示し、CSV に記録する
 
 4分以上の reading は biofeedback（共鳴呼吸）、未満は readiness として扱う。
-結果は logs/resonance_log.csv に timestamp をキーに upsert する。
+結果は環境変数 SATORU_RESONANCE_LOG の CSV に timestamp をキーに upsert する（未設定ならエラー）。
 
 Elite HRV の export zip（全期間）は Google Drive に elitehrv_export.zip の1本だけ置き、
 import のたびに上書きする。既存 zip にある reading が新しい zip で1件でも欠けていれば
@@ -38,6 +38,7 @@ import pandas as pd
 # プロジェクトルートをパスに追加
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
+from lib.env import load_env
 from lib.loaders.elite_hrv import (
     get_hrv_data,
     load_elite_hrv_txt,
@@ -45,6 +46,7 @@ from lib.loaders.elite_hrv import (
 )
 from lib.sensors.ecg.hrv import calculate_hrv_basic_stats
 from lib.sensors.ecg.respiration import analyze_resonance_breathing
+from lib.session_log import env_path
 from scripts.upload_to_gdrive import (
     DEFAULT_OAUTH_CLIENT,
     DEFAULT_TOKEN_PATH,
@@ -97,8 +99,12 @@ METRIC_ROWS = [
 ]
 
 
+RESONANCE_LOG_ENV = 'SATORU_RESONANCE_LOG'
+
+
 def default_log_path() -> Path:
-    return PROJECT_ROOT / 'logs' / 'resonance_log.csv'
+    """共鳴呼吸ログCSVのパス（環境変数 `SATORU_RESONANCE_LOG`）。"""
+    return env_path(RESONANCE_LOG_ENV)
 
 
 def _read_log(log_path: Path) -> pd.DataFrame:
@@ -417,13 +423,14 @@ def _drive_service() -> Tuple[Any, str]:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    load_env()
     parser = argparse.ArgumentParser(description='Elite HRV reading の分析と記録')
     sub = parser.add_subparsers(dest='command', required=True)
     p = sub.add_parser('analyze', help='reading を分析して CSV に記録する')
     p.add_argument('txt', nargs='?', help='Elite HRV の txt（YYYY-MM-DD HH-MM-SS.txt）')
     p.add_argument('--practice', choices=['rf', 'rf+metta'], default=None,
                    help='biofeedback の reading に付ける練習の種類（readiness には付けない）')
-    p.add_argument('--log', default=None, help='記録先 CSV（既定: logs/resonance_log.csv）')
+    p.add_argument('--log', default=None, help='記録先 CSV（既定: $SATORU_RESONANCE_LOG）')
     p.add_argument('--drive', action='store_true',
                    help=f'Drive の {DRIVE_ZIP_NAME} から CSV に無い reading をすべて分析する')
     p.add_argument('--all', action='store_true', help='--drive と併用し、全 reading を再計算する')

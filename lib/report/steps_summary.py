@@ -199,7 +199,7 @@ def write_session_log_csv(results):
 
 
 def save_session_log(results, save_to):
-    """セッションログ保存（logs/session_log.csv への upsert）。"""
+    """セッションログ保存（$SATORU_SESSION_LOG への upsert）。"""
     if save_to == 'csv':
         print('更新中: セッションログ（CSV）...')
         write_session_log_csv(results)

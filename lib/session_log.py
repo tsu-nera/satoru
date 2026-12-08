@@ -3,7 +3,9 @@
 
 瞑想セッションの主要指標をCSVに記録・管理する機能を提供します。
 
-保存先は `logs/session_log.csv`（git管理）。カラムは固定ではなく、
+保存先は環境変数 `SATORU_SESSION_LOG` で指定する（未設定ならエラー。`.env` に書く）。
+個人の健康データなので public な satoru には置かず、private のデータリポジトリに置く。
+カラムは固定ではなく、
 `_extract_session_data()` が返すキーがそのまま列になります。
 新しい指標を追加したいときは `_extract_session_data()` にキーを足すだけでよく、
 既存行はその列がNaNのまま残ります。逆にキーを削っても既存列は保持されます。
@@ -11,6 +13,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -93,9 +96,24 @@ BACKFILL_PRESERVED_COLUMNS: List[str] = [
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
+SESSION_LOG_ENV = 'SATORU_SESSION_LOG'
+
+
+def env_path(var: str) -> Path:
+    """
+    環境変数 `var` からパスを読む（`~` は展開する）。
+
+    既定パスへのフォールバックは持たない。未設定・空なら変数名を含むエラーにする。
+    """
+    value = os.environ.get(var, '').strip()
+    if not value:
+        raise RuntimeError(f'環境変数 {var} が設定されていません（.env に書くこと。.env.example 参照）')
+    return Path(value).expanduser()
+
+
 def default_log_path() -> Path:
-    """セッションログCSVの既定パス（`logs/session_log.csv`）。"""
-    return PROJECT_ROOT / 'logs' / 'session_log.csv'
+    """セッションログCSVのパス（環境変数 `SATORU_SESSION_LOG`）。"""
+    return env_path(SESSION_LOG_ENV)
 
 
 def get_pipeline_version(repo_root: Optional[Path] = None) -> str:
@@ -263,7 +281,7 @@ def read_session_log(csv_path: Optional[Path] = None) -> pd.DataFrame:
     Parameters
     ----------
     csv_path : Path, optional
-        読み込むCSVパス。省略時は `logs/session_log.csv`。
+        読み込むCSVパス。省略時は `$SATORU_SESSION_LOG`。
 
     Returns
     -------
@@ -304,7 +322,7 @@ def write_to_csv(
         - 'mean_metrics' / 'best_metrics'（HRV）
         - 'artifact_summary' / 'respiration_result'（あれば）
     csv_path : Path, optional
-        出力先CSVパス。省略時は `logs/session_log.csv`。
+        出力先CSVパス。省略時は `$SATORU_SESSION_LOG`。
 
     Returns
     -------
@@ -369,7 +387,7 @@ def write_backfill_row(
     existing_timestamp : str
         更新する既存行の timestamp（'%Y-%m-%d %H:%M:%S'）
     csv_path : Path, optional
-        セッションログCSV。省略時は `logs/session_log.csv`。
+        セッションログCSV。省略時は `$SATORU_SESSION_LOG`。
     preserved_columns : list of str, optional
         既存値を残す列。省略時は `BACKFILL_PRESERVED_COLUMNS`。
 

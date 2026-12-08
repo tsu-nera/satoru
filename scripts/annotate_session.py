@@ -18,6 +18,7 @@ import pandas as pd
 
 # プロジェクトルートをパスに追加
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.env import load_env
 from lib.meditation_types import load_types
 from lib.session_log import _save, default_log_path
 
@@ -44,7 +45,7 @@ def annotate_session(
     focus, drowsiness : int, optional
         集中の安定・眠気（1〜5）
     csv_path : Path, optional
-        セッションログCSV。省略時は `logs/session_log.csv`。
+        セッションログCSV。省略時は `$SATORU_SESSION_LOG`。
 
     Raises
     ------
@@ -93,6 +94,7 @@ def annotate_session(
 
 
 def main() -> int:
+    load_env()
     parser = argparse.ArgumentParser(description='session_log に瞑想の種類と主観評価を書き込む')
     parser.add_argument(
         '--timestamp', required=True, help='latest または "YYYY-MM-DD HH:MM:SS"'
@@ -100,7 +102,7 @@ def main() -> int:
     parser.add_argument('--type', dest='meditation_type', help='瞑想の種類（config/meditation_types.yaml のキー）')
     parser.add_argument('--focus', type=int, help='集中の安定（1〜5）')
     parser.add_argument('--drowsiness', type=int, help='眠気（1〜5）')
-    parser.add_argument('--csv', type=Path, help='セッションログCSV（省略時 logs/session_log.csv）')
+    parser.add_argument('--csv', type=Path, help='セッションログCSV（省略時 $SATORU_SESSION_LOG）')
     args = parser.parse_args()
 
     try:
