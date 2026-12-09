@@ -53,74 +53,34 @@ if [ "$SOURCE" != "muse" ] && [ "$SOURCE" != "selfloops" ] && [ "$SOURCE" != "ta
     show_help
 fi
 
-# .envファイルを読み込む
-if [ ! -f ".env" ]; then
-    echo "❌ エラー: .envファイルが見つかりません"
-    echo "   .env.exampleをコピーして.envを作成し、必要な環境変数を設定してください"
-    echo ""
-    echo "   cp .env.example .env"
-    echo "   # .envを編集して環境変数を設定"
-    exit 1
-fi
-
-# .envから環境変数を読み込む
-export $(grep -v '^#' .env | xargs)
+# 認証鍵とフォルダ ID は fetch_from_gdrive.py が secrets ファイル（.env の SATORU_SECRETS_ENV）から読む
 
 # miniconda環境のSSL証明書問題を回避
 if [ -f "/etc/ssl/certs/ca-certificates.crt" ]; then
     export SSL_CERT_FILE="/etc/ssl/certs/ca-certificates.crt"
 fi
 
-# 認証情報のチェック
-if [ -z "$GDRIVE_CREDENTIALS" ]; then
-    echo "❌ エラー: GDRIVE_CREDENTIALSが設定されていません"
-    echo "   .envファイルでGDRIVE_CREDENTIALSを設定してください"
-    exit 1
-fi
-
-if [ ! -f "$GDRIVE_CREDENTIALS" ]; then
-    echo "❌ エラー: 認証ファイルが見つかりません: $GDRIVE_CREDENTIALS"
-    exit 1
-fi
-
 # データダウンロード関数
 download_source_data() {
-    local source_name=$1
-    local folder_id_var=$2
-    local data_dir=$3
-
-    # フォルダIDの取得
-    local folder_id="${!folder_id_var}"
-
-    if [ -z "$folder_id" ]; then
-        echo "⚠️  警告: ${folder_id_var}が設定されていません。${source_name}のダウンロードをスキップします"
-        return 1
-    fi
+    local source=$1
+    local data_dir=$2
 
     echo ""
     echo "========================================="
-    echo "${source_name}データをダウンロード中..."
+    echo "${source}データをダウンロード中..."
     echo "========================================="
 
-    # データディレクトリの作成
     mkdir -p "$data_dir"
 
-    # CSVファイルをダウンロード
     if [ "$DATE_OPTION" = "latest" ]; then
         echo "最新ファイルをダウンロード中..."
-        uv run python scripts/fetch_from_gdrive.py \
-            --credentials "$GDRIVE_CREDENTIALS" \
-            --folder-id "$folder_id" \
-            --download latest \
-            --output "$data_dir"
     else
         echo "日付指定でダウンロード中: $DATE_OPTION"
-        uv run python scripts/fetch_from_gdrive.py \
-            --credentials "$GDRIVE_CREDENTIALS" \
-            --folder-id "$folder_id" \
-            --download "$DATE_OPTION" \
-            --output "$data_dir"
     fi
+    uv run python scripts/fetch_from_gdrive.py \
+        --source "$source" \
+        --download "$DATE_OPTION" \
+        --output "$data_dir"
 
     # ZIPファイルを削除
     if ls "$data_dir"/*.zip 1> /dev/null 2>&1; then
@@ -130,7 +90,7 @@ download_source_data() {
     fi
 
     echo ""
-    echo "✅ ${source_name}のダウンロードが完了しました"
+    echo "✅ ${source}のダウンロードが完了しました"
     echo "データディレクトリ: $data_dir"
     echo ""
     echo "ダウンロードされたファイル:"
@@ -140,22 +100,14 @@ download_source_data() {
 }
 
 # ダウンロード実行
-case "$SOURCE" in
-    "muse")
-        download_source_data "Muse" "GDRIVE_FOLDER_ID_MUSE" "$PROJECT_ROOT/data/muse" || true
-        ;;
-    "selfloops")
-        download_source_data "Selfloops" "GDRIVE_FOLDER_ID_SELFLOOPS" "$PROJECT_ROOT/data/selfloops" || true
-        ;;
-    "taps")
-        download_source_data "Taps" "GDRIVE_FOLDER_ID_TAPS" "$PROJECT_ROOT/data/taps" || true
-        ;;
-    "all")
-        download_source_data "Muse" "GDRIVE_FOLDER_ID_MUSE" "$PROJECT_ROOT/data/muse" || true
-        download_source_data "Selfloops" "GDRIVE_FOLDER_ID_SELFLOOPS" "$PROJECT_ROOT/data/selfloops" || true
-        download_source_data "Taps" "GDRIVE_FOLDER_ID_TAPS" "$PROJECT_ROOT/data/taps" || true
-        ;;
-esac
+if [ "$SOURCE" = "all" ]; then
+    SOURCES="muse selfloops taps"
+else
+    SOURCES="$SOURCE"
+fi
+for s in $SOURCES; do
+    download_source_data "$s" "$PROJECT_ROOT/data/$s" || true
+done
 
 echo ""
 echo "========================================="

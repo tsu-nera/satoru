@@ -52,7 +52,7 @@ bash scripts/run_analysis.sh --fetch          # 取得あり（--date指定時�
 - `--no-fetch` 時は `--fetch` を付けず `bash scripts/run_analysis.sh`（`data/muse/` の最新CSVを自動選択。`.csv.gz` はそのまま渡せば pandas が自動展開する）。
 
 **落とし穴:**
-- fetch は `.env` の `GDRIVE_CREDENTIALS`・`GDRIVE_FOLDER_ID_MUSE`・`GDRIVE_FOLDER_ID_SELFLOOPS` が必須。`.env` が無い／認証エラーが出たら、その旨を報告し `--no-fetch` で手元データを使うよう促す（勝手に `.env` を作らない）。
+- fetch の鍵とフォルダ ID は、`.env` の `SATORU_SECRETS_ENV` が指す sops 暗号化ファイル（dailybuild-private の `config/secrets.env`）から読む。復号エラー・認証エラーが出たら、その旨を報告し `--no-fetch` で手元データを使うよう促す（勝手に `.env` や鍵を作らない）。
 - SelfLoops が見つからない場合は EEG のみで生成される。これは正常動作。レビューでは HRV セクションが欠落する前提で扱う。
 - セッションログ `$SATORU_SESSION_LOG`（satoru の `.env` で指定。private の dailybuild-private にある）に自動 upsert される（`SAVE_TO` 既定は `csv`）。timestamp キーなので再実行しても重複しない。
 

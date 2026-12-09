@@ -3,14 +3,14 @@
 Google DriveからMind Monitor CSVファイルを取得するスクリプト
 
 使い方:
-    # ファイル一覧表示
-    python scripts/fetch_from_gdrive.py --folder-id <FOLDER_ID> --list
+    # ファイル一覧表示（フォルダ ID は secrets ファイルの GDRIVE_FOLDER_ID_<SOURCE>）
+    python scripts/fetch_from_gdrive.py --source muse --list
 
     # 最新ファイルをダウンロード
-    python scripts/fetch_from_gdrive.py --folder-id <FOLDER_ID> --download latest --output ./data
+    python scripts/fetch_from_gdrive.py --source muse --download latest --output ./data
 
     # 特定日付のファイルをダウンロード
-    python scripts/fetch_from_gdrive.py --folder-id <FOLDER_ID> --download 2025-11-04 --output ./data
+    python scripts/fetch_from_gdrive.py --source selfloops --download 2025-11-04 --output ./data
 """
 
 import argparse
@@ -22,13 +22,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 
 # プロジェクトルートをパスに追加
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.env import load_env
+from lib.gdrive_auth import load_service_account_credentials
 from lib.loaders.selfloops import parse_selfloops_timestamp, rename_selfloops_file
 from scripts.rename_gdrive_selfloops import fetch_first_line
 
@@ -37,41 +37,26 @@ load_env()
 # APIスコープ（読み取り専用）
 SCOPES = ['https://www.googleapis.com/auth/drive.readonly']
 
+# --source ごとのフォルダ ID の変数名（値は secrets ファイル）
+SOURCE_FOLDER_VARS = {
+    'muse': 'GDRIVE_FOLDER_ID_MUSE',
+    'selfloops': 'GDRIVE_FOLDER_ID_SELFLOOPS',
+    'taps': 'GDRIVE_FOLDER_ID_TAPS',
+}
+
 
 def authenticate_gdrive(credentials_path: Optional[str] = None) -> Any:
     """
     Google Drive APIに認証する
 
     Args:
-        credentials_path: サービスアカウントJSONファイルのパス
-                          Noneの場合は環境変数 GOOGLE_APPLICATION_CREDENTIALS を使用
+        credentials_path: サービスアカウントJSONファイルのパス。
+                          Noneの場合は secrets ファイルの GDRIVE_SA_KEY_B64 を使う（lib/gdrive_auth.py）
 
     Returns:
         Google Drive APIサービスオブジェクト
     """
-    # 認証情報のパスを決定
-    if credentials_path is None:
-        credentials_path = os.environ.get('GOOGLE_APPLICATION_CREDENTIALS')
-        if not credentials_path:
-            raise ValueError(
-                "認証情報が見つかりません。\n"
-                "--credentials オプションで指定するか、\n"
-                "環境変数 GOOGLE_APPLICATION_CREDENTIALS を設定してください。"
-            )
-
-    # ファイル存在チェック
-    if not os.path.exists(credentials_path):
-        raise FileNotFoundError(f"認証情報ファイルが見つかりません: {credentials_path}")
-
-    print(f"認証情報: {credentials_path}")
-
-    # サービスアカウント認証
-    credentials = service_account.Credentials.from_service_account_file(
-        credentials_path,
-        scopes=SCOPES
-    )
-
-    # Drive APIサービス構築
+    credentials = load_service_account_credentials(SCOPES, credentials_path)
     service = build('drive', 'v3', credentials=credentials)
 
     print("✅ Google Drive API 認証成功")
@@ -388,30 +373,35 @@ def main():
         epilog="""
 使用例:
   # ファイル一覧表示
-  python %(prog)s --folder-id 1Yo4QRa8sP16zRJ9ky-vPHzJ8zEBQ85C5 --list
+  python %(prog)s --source muse --list
 
   # 最新ファイルをダウンロード
-  python %(prog)s --folder-id 1Yo4QRa8sP16zRJ9ky-vPHzJ8zEBQ85C5 --download latest --output ./data
+  python %(prog)s --source muse --download latest --output ./data
 
   # 特定日付のファイルをダウンロード
-  python %(prog)s --folder-id 1Yo4QRa8sP16zRJ9ky-vPHzJ8zEBQ85C5 --download 2025-11-04 --output ./data
+  python %(prog)s --source selfloops --download 2025-11-04 --output ./data
 
-  # 認証情報を明示的に指定
-  python %(prog)s --credentials private/credentials.json --folder-id XXX --list
+  # フォルダ ID と認証情報を明示的に指定
+  python %(prog)s --credentials sa.json --folder-id XXX --list
         """
     )
 
     parser.add_argument(
         '--credentials',
         type=str,
-        help='サービスアカウントJSONファイルのパス（省略時は環境変数 GOOGLE_APPLICATION_CREDENTIALS を使用）'
+        help='サービスアカウントJSONファイルのパス（省略時は secrets ファイルの GDRIVE_SA_KEY_B64）'
     )
 
-    parser.add_argument(
+    source_group = parser.add_mutually_exclusive_group(required=True)
+    source_group.add_argument(
+        '--source',
+        choices=sorted(SOURCE_FOLDER_VARS),
+        help='取得元。フォルダ ID は secrets ファイルの GDRIVE_FOLDER_ID_<SOURCE> から引く'
+    )
+    source_group.add_argument(
         '--folder-id',
         type=str,
-        required=True,
-        help='Google DriveフォルダID（必須）'
+        help='Google DriveフォルダID'
     )
 
     parser.add_argument(
@@ -440,12 +430,17 @@ def main():
     if not args.list and not args.download:
         parser.error("--list または --download のいずれかを指定してください")
 
+    folder_id = args.folder_id or os.environ.get(SOURCE_FOLDER_VARS[args.source])
+    if not folder_id:
+        print(f"⚠️  {SOURCE_FOLDER_VARS[args.source]} が設定されていません。ダウンロードをスキップします")
+        sys.exit(1)
+
     try:
         # 認証
         service = authenticate_gdrive(args.credentials)
 
         # ファイル一覧取得
-        files = list_csv_files(service, args.folder_id)
+        files = list_csv_files(service, folder_id)
 
         if not files:
             sys.exit(1)

@@ -24,13 +24,13 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 
 # プロジェクトルートをパスに追加
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.env import load_env
+from lib.gdrive_auth import load_service_account_credentials
 from lib.loaders.selfloops import generate_selfloops_filename, parse_selfloops_timestamp
 
 load_env()
@@ -44,31 +44,13 @@ def authenticate_gdrive(credentials_path: Optional[str] = None) -> Any:
     Google Drive APIに認証する
 
     Args:
-        credentials_path: サービスアカウントJSONファイルのパス
-                          Noneの場合は環境変数 GOOGLE_APPLICATION_CREDENTIALS を使用
+        credentials_path: サービスアカウントJSONファイルのパス。
+                          Noneの場合は secrets ファイルの GDRIVE_SA_KEY_B64 を使う（lib/gdrive_auth.py）
 
     Returns:
         Google Drive APIサービスオブジェクト
     """
-    if credentials_path is None:
-        credentials_path = os.environ.get('GOOGLE_APPLICATION_CREDENTIALS')
-        if not credentials_path:
-            raise ValueError(
-                "認証情報が見つかりません。\n"
-                "--credentials オプションで指定するか、\n"
-                "環境変数 GOOGLE_APPLICATION_CREDENTIALS を設定してください。"
-            )
-
-    if not os.path.exists(credentials_path):
-        raise FileNotFoundError(f"認証情報ファイルが見つかりません: {credentials_path}")
-
-    print(f"認証情報: {credentials_path}")
-
-    credentials = service_account.Credentials.from_service_account_file(
-        credentials_path,
-        scopes=SCOPES
-    )
-
+    credentials = load_service_account_credentials(SCOPES, credentials_path)
     service = build('drive', 'v3', credentials=credentials)
 
     print("✅ Google Drive API 認証成功")
@@ -232,8 +214,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         '--credentials',
         type=str,
-        default=os.environ.get('GDRIVE_CREDENTIALS'),
-        help='サービスアカウントJSONファイルのパス（省略時は環境変数 GDRIVE_CREDENTIALS を使用）'
+        help='サービスアカウントJSONファイルのパス（省略時は secrets ファイルの GDRIVE_SA_KEY_B64）'
     )
 
     parser.add_argument(
