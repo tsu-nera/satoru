@@ -173,7 +173,7 @@ rm "$CSV_PATH"   # run_analysis.sh が出力した「使用するCSVファイル
    LOG=$(sed -n 's/^SATORU_SESSION_LOG=//p' .env); LOG="${LOG/#\~/$HOME}"
    git -C "$(dirname "$LOG")" add "$LOG" && git -C "$(dirname "$LOG")" commit -q -m "data: YYYY-MM-DD の瞑想セッションを session_log に追加" -- "$LOG" && git -C "$(dirname "$LOG")" pull --rebase --autostash -q && git -C "$(dirname "$LOG")" push -q
    ```
-2. `ssh vaio 'LOG=$(sed -n "s/^SATORU_SESSION_LOG=//p" ~/repo/satoru/.env); LOG="${LOG/#\~/$HOME}"; git -C "$(dirname "$LOG")" pull --rebase --autostash -q && cd ~/repo/dailybuild && uv run python scripts/toggl.py push --days 1 && uv run python scripts/toggl.py fetch-focus && uv run python scripts/dashboard.py build --only meditation'`（Grafana の瞑想画面の CSV を作り直す）。時間・回数のグラフは session_log ではなく Toggl Focus の「瞑想」を数えるので、push（`satoru_meditation` ソース）と fetch-focus を飛ばすと回ごとの表だけ載って時間は 0 のまま。失敗したら数秒おいて1回リトライし、それでも駄目なら報告だけして終える（vaio の daily-fetch でも pull・作り直しされる）
+2. `ssh vaio 'git -C ~/repo/dailybuild-private pull --rebase --autostash -q && cd ~/repo/dailybuild && uv run python scripts/toggl.py push --days 1 && uv run python scripts/toggl.py fetch-focus && uv run python scripts/dashboard.py build --only meditation'`（Grafana の瞑想画面の CSV を作り直す）。vaio には satoru の `.env` が無いので、パスは `.env` から引かず固定で書く。時間・回数のグラフは session_log ではなく Toggl Focus の「瞑想」を数えるので、push（`satoru_meditation` ソース）と fetch-focus を飛ばすと回ごとの表だけ載って時間は 0 のまま。失敗したら数秒おいて1回リトライし、それでも駄目なら報告だけして終える（vaio の daily-fetch でも pull・作り直しされる）
 
 ## スコープ（v1）
 
