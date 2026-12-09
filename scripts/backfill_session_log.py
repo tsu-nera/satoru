@@ -152,7 +152,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument('--force', action='store_true', help='pipeline_version が一致する行も再計算')
     parser.add_argument('--dry-run', action='store_true', help='対応付け結果だけ表示して計算しない')
     parser.add_argument('--folder-id', default=os.getenv('GDRIVE_FOLDER_ID_MUSE'))
-    parser.add_argument('--credentials', default=os.getenv('GDRIVE_CREDENTIALS'))
+    parser.add_argument('--credentials', help='サービスアカウント JSON（省略時は secrets の GDRIVE_SA_KEY_B64）')
     parser.add_argument('--log-path', type=Path, default=None, help='省略時は $SATORU_SESSION_LOG')
     parser.add_argument('--warmup', type=float, default=1.0, help='ウォームアップ除外（分）')
     args = parser.parse_args(argv)
