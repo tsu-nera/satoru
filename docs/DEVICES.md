@@ -20,6 +20,12 @@ satoru が扱う計測デバイスと、データがどこを通って届くか�
 - 接続時のデバイス名は `MuseS-FA35`（Mind Monitor の `/muse/event/connected` イベントで確認）
 - 仕様: [MUSE_S_ATHENA_SPECIFICATIONS.md](MUSE_S_ATHENA_SPECIFICATIONS.md)、CSV: [MIND_MONITOR_CSV_SPECIFICATION.md](MIND_MONITOR_CSV_SPECIFICATION.md)
 - 記録の本線は Mind Monitor の CSV。zip で Drive に上がり、`scripts/fetch_from_gdrive.py` で取得する
+- Mind Monitor は Stop したとき、先にスマホの `/sdcard/Download/` へ `mindMonitor_<日時>_<id>.zip` を書き出し、そのあとで共有シートを出す。そのため、共有シートを閉じたりアプリを消したりして Drive に上がらなかった回も、この zip から取り戻せる（2026-12-11 に実施）。Download には過去の回の zip と csv もたまっている。
+  ```bash
+  adb shell 'ls -la /sdcard/Download/ | grep mindMonitor_'
+  adb pull /sdcard/Download/<zip> data/muse/
+  uv run python scripts/upload_to_gdrive.py --folder-id <Muse フォルダの ID（secrets の GDRIVE_FOLDER_ID_MUSE）> --file data/muse/<zip>
+  ```
 - OSC でのリアルタイム受信は `lib/recorders/muse_osc.py`（`--source muse_app_osc` / `mind_monitor_osc`）
   - Muse App の OSC Output が送るのは RAW EEG だけで、バンドパワーは含まれない。Optics も約 8.6 Hz しか来ない（期待値は 64 Hz）ので、この経路は保留中。詳細: [MUSE_APP_OSC_OUTPUT.md](MUSE_APP_OSC_OUTPUT.md)
   - 公式 OSC 仕様: [MUSEIO_OSC_SPECIFICATION.md](MUSEIO_OSC_SPECIFICATION.md)
