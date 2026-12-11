@@ -59,6 +59,8 @@ CANONICAL_COLUMNS: List[str] = [
     'tp_alpha_db_last',
     'tp_delta_db_first',
     'tp_delta_db_last',
+    'tp_alpha_cog_hz',
+    'tp_log_beta_alpha',
     'pipeline_version',
     'meditation_type',
     'focus_rating',
@@ -270,6 +272,9 @@ def _extract_session_data(results: Dict) -> Dict:
         'tp_alpha_db_last': tp_metrics.get('tp_alpha_db_last', float('nan')),
         'tp_delta_db_first': tp_metrics.get('tp_delta_db_first', float('nan')),
         'tp_delta_db_last': tp_metrics.get('tp_delta_db_last', float('nan')),
+        # 観測窓（経過2〜8分）のα重心周波数とlog10(β/α)。ゲインに左右されないので日付を跨いで比べる
+        'tp_alpha_cog_hz': tp_metrics.get('tp_alpha_cog_hz', float('nan')),
+        'tp_log_beta_alpha': tp_metrics.get('tp_log_beta_alpha', float('nan')),
         'pipeline_version': results.get('pipeline_version', ''),
     }
 
