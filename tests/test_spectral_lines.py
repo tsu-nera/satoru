@@ -4,6 +4,7 @@
 - 1/fノイズ + 幅のある10Hz α + 4.5Hz間隔の鋭い線の合成データで、線だけが消えαが残ること
 - 窓ごとのPSD（0.25Hz分解能）とセッションPSD（0.125Hz分解能）の両方で動くこと
 - TPの有効窓が3分未満なら tp_iaf_hz が空欄、3分以上なら値が入ること
+- 観測窓（経過2〜8分）のα重心周波数と log10(β/α)、区間が足りなければ空欄になること
 """
 
 import sys
@@ -19,7 +20,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 mne = pytest.importorskip('mne')
 mne.set_log_level('ERROR')
 
-from lib.report.steps_eeg import TP_MIN_VALID_SEC, compute_tp_metrics  # noqa: E402
+from lib.report.steps_eeg import (  # noqa: E402
+    TP_BLOCK_MIN_VALID_SEC,
+    TP_MIN_VALID_SEC,
+    TP_WINDOW_SEC,
+    compute_tp_metrics,
+)
 from lib.sensors.eeg.artifact import ARTIFACT_WINDOW_SAMPLES  # noqa: E402
 from lib.sensors.eeg.frequency import calculate_psd_masked  # noqa: E402
 from lib.sensors.eeg.spectral_lines import (  # noqa: E402
@@ -211,6 +217,65 @@ class TestTpMetrics:
         row = _extract_session_data({**base, 'tp_metrics': metrics})
         assert row['tp10_valid_pct'] == pytest.approx(20 / self.N_WINDOWS * 100)
         assert np.isnan(row['tp_iaf_hz'])
+        assert np.isnan(blank['tp_alpha_cog_hz']) and np.isnan(blank['tp_log_beta_alpha'])
+
+
+def make_tp_sine_raw(n_samples, hz=10.0, seed=0):
+    """TPに正弦波（20μV）、全チャネルに弱い白色ノイズ（1μV）を乗せた合成データ。"""
+    rng = np.random.default_rng(seed)
+    t = np.arange(n_samples) / SFREQ
+    x = rng.normal(0, 1.0, (4, n_samples))
+    for idx in (0, 3):
+        x[idx] += 20.0 * np.sin(2 * np.pi * hz * t + idx)
+    info = mne.create_info(['RAW_TP9', 'RAW_AF7', 'RAW_AF8', 'RAW_TP10'], SFREQ, 'eeg')
+    return mne.io.RawArray(x * 1e-6, info, verbose=False)
+
+
+class TestTpWindowMetrics:
+    def _n_windows(self, sec):
+        return int(sec * SFREQ / WIN)
+
+    def test_alpha_cog_tracks_sine(self):
+        n_windows = self._n_windows(TP_WINDOW_SEC[1] + 60)
+        valid = np.ones((4, n_windows), dtype=bool)
+        metrics = compute_tp_metrics(make_tp_sine_raw(n_windows * WIN), valid, WIN)
+        assert metrics['tp_alpha_cog_hz'] == pytest.approx(10.0, abs=0.3)
+        # αに正弦波が乗っているので β/α は小さい
+        assert metrics['tp_log_beta_alpha'] < -1.0
+
+    def test_blank_when_shorter_than_window(self):
+        n_windows = self._n_windows(TP_WINDOW_SEC[1]) - 1
+        valid = np.ones((4, n_windows), dtype=bool)
+        metrics = compute_tp_metrics(make_tp_sine_raw(n_windows * WIN), valid, WIN)
+        assert np.isnan(metrics['tp_alpha_cog_hz'])
+        assert np.isnan(metrics['tp_log_beta_alpha'])
+
+    def test_blank_without_usable_channel(self):
+        n_windows = self._n_windows(TP_WINDOW_SEC[1])
+        valid = np.ones((4, n_windows), dtype=bool)
+        w0 = self._n_windows(TP_WINDOW_SEC[0])
+        few = self._n_windows(TP_BLOCK_MIN_VALID_SEC) - 1
+        for idx in (0, 3):
+            valid[idx, w0 + few :] = False  # 観測窓内の有効窓が60秒未満
+        metrics = compute_tp_metrics(make_tp_sine_raw(n_windows * WIN), valid, WIN)
+        assert np.isnan(metrics['tp_alpha_cog_hz'])
+        assert np.isnan(metrics['tp_log_beta_alpha'])
+
+    def test_one_usable_channel_is_enough(self):
+        n_windows = self._n_windows(TP_WINDOW_SEC[1])
+        valid = np.ones((4, n_windows), dtype=bool)
+        valid[0] = False
+        metrics = compute_tp_metrics(make_tp_sine_raw(n_windows * WIN, hz=9.5), valid, WIN)
+        assert metrics['tp_alpha_cog_hz'] == pytest.approx(9.5, abs=0.3)
+
+    def test_session_log_columns(self):
+        base = {
+            'data_info': {'start_time': pd.Timestamp('2026-10-29 08:00:00'), 'duration_sec': 600}
+        }
+        metrics = {'tp_alpha_cog_hz': 9.8, 'tp_log_beta_alpha': -0.4}
+        row = _extract_session_data({**base, 'tp_metrics': metrics})
+        assert row['tp_alpha_cog_hz'] == 9.8
+        assert row['tp_log_beta_alpha'] == -0.4
 
 
 def make_custom(n_samples, comb_freqs=(), comb_amp=10.0, narrow_alpha_hz=None, spike_hz=None, seed=0):

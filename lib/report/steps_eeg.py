@@ -70,6 +70,14 @@ TP_POWER_BANDS = {'alpha': (8.0, 13.0), 'delta': (1.0, 4.0)}
 # 耳側IAFを探すα帯域（Hz）
 TP_IAF_BAND = (7.0, 13.0)
 
+# 日付を跨いで比べる観測窓（経過秒、compute_tp_metrics が受け取る raw の先頭から）。
+# セッション長は毎回違うので、全セッションに共通する区間だけで計算する。
+# ゲインに左右されない量（α重心周波数・β/α比）を出す
+TP_WINDOW_SEC = (120, 480)
+TP_COG_BAND = (7.0, 13.0)
+TP_RATIO_ALPHA_BAND = (8.0, 13.0)
+TP_RATIO_BETA_BAND = (13.0, 30.0)
+
 
 def plot_band_power_series(df, img_dir, results, tap_df=None):
     """バンドパワー時系列（Museアプリ風）をプロットする。
@@ -204,6 +212,8 @@ def compute_tp_metrics(raw, valid_mask, window_samples):
     以上のときだけ、線スペクトル除去後の平均PSDのα帯域ピークを返し、足りなければNaN。
     tp_{alpha,delta}_db_{first,last} は最初と最後の3分区間のα・δ絶対パワー（dB）
     （`_tp_block_band_db` を参照）。
+    tp_alpha_cog_hz / tp_log_beta_alpha は観測窓（TP_WINDOW_SEC）のα重心周波数と
+    log10(β/α)（`_tp_window_metrics` を参照）。
 
     Parameters
     ----------
@@ -217,6 +227,7 @@ def compute_tp_metrics(raw, valid_mask, window_samples):
     nan = float('nan')
     metrics = {'tp9_valid_pct': nan, 'tp10_valid_pct': nan, 'tp_iaf_hz': nan}
     metrics.update(_blank_tp_band_db())
+    metrics.update(_blank_tp_window())
     present = [ch for ch in TP_CHANNELS if ch in raw.ch_names]
     if not present or valid_mask.shape[1] == 0:
         return metrics
@@ -227,6 +238,7 @@ def compute_tp_metrics(raw, valid_mask, window_samples):
 
     tp_raw = raw.copy().pick(present)
     metrics.update(_tp_block_band_db(tp_raw, valid_mask[tp_idx], window_samples))
+    metrics.update(_tp_window_metrics(tp_raw, valid_mask[tp_idx], window_samples))
 
     sfreq = raw.info['sfreq']
     valid_sec = float(valid_mask[tp_idx].sum()) * window_samples / sfreq
@@ -291,6 +303,50 @@ def _tp_block_band_db(tp_raw, tp_valid, window_samples):
             in_band = (freqs >= lo) & (freqs <= hi)
             db = 10 * np.log10(psd_dict['psds'][:, in_band].sum(axis=1))
             out[f'tp_{band}_db_{pos}'] = float(db.mean())
+    return out
+
+
+def _blank_tp_window():
+    nan = float('nan')
+    return {'tp_alpha_cog_hz': nan, 'tp_log_beta_alpha': nan}
+
+
+def _tp_window_metrics(tp_raw, tp_valid, window_samples):
+    """
+    TPの観測窓（TP_WINDOW_SEC）について、α重心周波数とlog10(β/α)を返す。
+
+    チャネルごとに区間内の有効窓だけで線スペクトル除去後のPSDを平均し、区間内の有効窓が
+    TP_BLOCK_MIN_VALID_SEC 以上のチャネルのPSDを平均してから計算する。
+    tp_alpha_cog_hz は TP_COG_BAND の Σf·P / ΣP、tp_log_beta_alpha は
+    log10(β帯の平均パワー / α帯の平均パワー)。
+    区間の終わりまでデータが無いとき・使えるチャネルが無いときはNaN。
+    """
+    out = _blank_tp_window()
+    sfreq = tp_raw.info['sfreq']
+    w0, w1 = (int(round(sec * sfreq / window_samples)) for sec in TP_WINDOW_SEC)
+    if tp_valid.shape[1] < w1:
+        return out
+
+    min_valid_windows = TP_BLOCK_MIN_VALID_SEC * sfreq / window_samples
+    window_valid = tp_valid[:, w0:w1].copy()
+    usable = window_valid.sum(axis=1) >= min_valid_windows
+    if not usable.any():
+        return out
+    window_valid[~usable] = False
+    window_raw = mne.io.RawArray(
+        tp_raw.get_data()[:, w0 * window_samples : w1 * window_samples], tp_raw.info, verbose=False
+    )
+    psd_dict = calculate_psd_masked(window_raw, window_valid, window_samples)
+    if psd_dict is None:
+        return out
+
+    freqs = psd_dict['freqs']
+    mean_psd = psd_dict['psds'].mean(axis=0)
+    cog = (freqs >= TP_COG_BAND[0]) & (freqs <= TP_COG_BAND[1])
+    out['tp_alpha_cog_hz'] = float((freqs[cog] * mean_psd[cog]).sum() / mean_psd[cog].sum())
+    alpha = (freqs >= TP_RATIO_ALPHA_BAND[0]) & (freqs <= TP_RATIO_ALPHA_BAND[1])
+    beta = (freqs >= TP_RATIO_BETA_BAND[0]) & (freqs <= TP_RATIO_BETA_BAND[1])
+    out['tp_log_beta_alpha'] = float(np.log10(mean_psd[beta].mean() / mean_psd[alpha].mean()))
     return out
 
 
