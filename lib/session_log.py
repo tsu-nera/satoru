@@ -95,6 +95,16 @@ BACKFILL_PRESERVED_COLUMNS: List[str] = [
     *ANNOTATION_COLUMNS,
 ]
 
+#: R-R間隔から計算する列。`results['rr_unreliable']` が立った回は NaN にする。
+RR_DERIVED_COLUMNS: List[str] = [
+    'hrv_mean',
+    'hrv_best',
+    'breathing_rate_bpm',
+    'breathing_rate_std',
+    'rsa_amplitude_ms',
+    'rsa_band_power_ms2',
+]
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -218,7 +228,7 @@ def _extract_session_data(results: Dict) -> Dict:
     # 耳側（TP9/TP10）の有効率とIAF。TPの有効窓が足りない日のIAFは空欄
     tp_metrics = results.get('tp_metrics') or {}
 
-    return {
+    record = {
         'timestamp': start_time.strftime('%Y-%m-%d %H:%M:%S'),
         'duration_min': duration_min,
         # Fmθは全帯域に対する相対値。絶対値は電極ゲインに支配され比較できない。
@@ -277,6 +287,10 @@ def _extract_session_data(results: Dict) -> Dict:
         'tp_log_beta_alpha': tp_metrics.get('tp_log_beta_alpha', float('nan')),
         'pipeline_version': results.get('pipeline_version', ''),
     }
+    # 拍の取りこぼしが多い回は、補間後の値ももっともらしいだけで信頼できない
+    if results.get('rr_unreliable'):
+        record.update(dict.fromkeys(RR_DERIVED_COLUMNS, float('nan')))
+    return record
 
 
 def read_session_log(csv_path: Optional[Path] = None) -> pd.DataFrame:
@@ -326,6 +340,7 @@ def write_to_csv(
         - 'frontal_metrics' / 'aperiodic_frontal'（主要EEG列）
         - 'mean_metrics' / 'best_metrics'（HRV）
         - 'artifact_summary' / 'respiration_result'（あれば）
+        - 'rr_unreliable'（True なら RR_DERIVED_COLUMNS を NaN にする）
     csv_path : Path, optional
         出力先CSVパス。省略時は `$SATORU_SESSION_LOG`。
 

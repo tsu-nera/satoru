@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from lib.loaders.elite_hrv import correct_rr_artifacts
+from lib.loaders.base import correct_rr_artifacts
 from lib.sensors.ecg.hrv import calculate_hrv_basic_stats, resample_rr
 from lib.sensors.ecg.respiration import analyze_resonance_breathing
 

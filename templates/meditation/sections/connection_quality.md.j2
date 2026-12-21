@@ -49,6 +49,10 @@
 {% if hsi.rr_quality_stats %}
 ### R-R間隔データ品質（ECG）
 
+{% if hsi.rr_unreliable %}
+> ⚠️ **外れ値率が{{ hsi.rr_quality_stats.outliers_percent|number_format(1) }}%と高く、この回のHRV・呼吸・RSAの値は信頼できません。** 胸ストラップの接触不良で拍を取りこぼした可能性があります。セッションログのR-R間隔由来の列は空欄にしています。
+
+{% endif %}
 | Metric | Value | Unit |
 |:-------|------:|:-----|
 | Total Intervals | {{ hsi.rr_quality_stats.total_intervals }} | count |
@@ -56,6 +60,6 @@
 | Outliers | {{ hsi.rr_quality_stats.outliers_count }} | count |
 | Quality Rate | {{ hsi.rr_quality_stats.quality_rate|number_format(1) }} | % |
 
-> **品質基準**: HRV Task Force (1996) に基づき、生理学的に不可能な値（300ms未満、2000ms超）および前の値との変化率が20%を超える値を外れ値として検出・補正しています。
+> **品質基準**: 生理学的に不可能な値（300ms未満、2000ms超）および前後5拍の中央値から20%以上外れた値を外れ値として検出・補正しています。
 
 {% endif %}

@@ -11,7 +11,7 @@ from typing import Any, Dict, Optional
 import numpy as np
 import pandas as pd
 
-from .base import normalize_dataframe
+from .base import correct_rr_artifacts, normalize_dataframe
 
 
 def parse_elite_hrv_timestamp(filename: str) -> Optional[datetime]:
@@ -62,54 +62,6 @@ def parse_elite_hrv_timestamp(filename: str) -> Optional[datetime]:
 
     except (ValueError, IndexError):
         return None
-
-
-def detect_rr_artifacts(
-    rr_ms: np.ndarray,
-    half_window: int = 5,
-    threshold: float = 0.2,
-) -> np.ndarray:
-    """
-    局所中央値から threshold 以上外れた拍を検出する
-
-    各拍 i について、前後 half_window 拍（i 自身を除く、端は切り詰め）の
-    中央値との相対差が threshold 以上なら artifact とする。
-    前の拍だけと比べる ``clean_rr_intervals`` と違い、欠落拍（RR が約2倍）
-    の次の拍を巻き込まない。
-
-    Returns
-    -------
-    np.ndarray[bool] : artifact の拍に True
-    """
-    rr = np.asarray(rr_ms, dtype=float)
-    n = len(rr)
-    mask = np.zeros(n, dtype=bool)
-    for i in range(n):
-        lo, hi = max(0, i - half_window), min(n, i + half_window + 1)
-        neighbors = np.concatenate([rr[lo:i], rr[i + 1:hi]])
-        if len(neighbors) == 0:
-            continue
-        median = np.median(neighbors)
-        mask[i] = abs(rr[i] - median) / median >= threshold
-    return mask
-
-
-def correct_rr_artifacts(rr_ms: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """
-    artifact の拍を、非 artifact の拍から拍番号上で線形補間して置き換える
-
-    Returns
-    -------
-    (corrected_rr, artifact_mask)
-    """
-    rr = np.asarray(rr_ms, dtype=float)
-    mask = detect_rr_artifacts(rr)
-    if not mask.any() or mask.all():
-        return rr.copy(), mask
-    idx = np.arange(len(rr))
-    corrected = rr.copy()
-    corrected[mask] = np.interp(idx[mask], idx[~mask], rr[~mask])
-    return corrected, mask
 
 
 def load_elite_hrv_txt(

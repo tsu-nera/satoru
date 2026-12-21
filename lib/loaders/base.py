@@ -338,19 +338,66 @@ def resample_to_common_timebase(
     return resampled_dfs
 
 
+def detect_rr_artifacts(
+    rr_ms: np.ndarray,
+    half_window: int = 5,
+    threshold: float = 0.2,
+) -> np.ndarray:
+    """
+    局所中央値から threshold 以上外れた拍を検出する
+
+    各拍 i について、前後 half_window 拍（i 自身を除く、端は切り詰め）の
+    中央値との相対差が threshold 以上なら artifact とする。
+    前の拍だけと比べる判定と違い、欠落拍（RR が約2倍）が2〜3拍続いても
+    すべて検出し、直後の正常な拍を巻き込まない。
+
+    Returns
+    -------
+    np.ndarray[bool] : artifact の拍に True
+    """
+    rr = np.asarray(rr_ms, dtype=float)
+    n = len(rr)
+    mask = np.zeros(n, dtype=bool)
+    for i in range(n):
+        lo, hi = max(0, i - half_window), min(n, i + half_window + 1)
+        neighbors = np.concatenate([rr[lo:i], rr[i + 1:hi]])
+        if len(neighbors) == 0:
+            continue
+        median = np.median(neighbors)
+        mask[i] = abs(rr[i] - median) / median >= threshold
+    return mask
+
+
+def correct_rr_artifacts(rr_ms: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """
+    artifact の拍を、非 artifact の拍から拍番号上で線形補間して置き換える
+
+    Returns
+    -------
+    (corrected_rr, artifact_mask)
+    """
+    rr = np.asarray(rr_ms, dtype=float)
+    mask = detect_rr_artifacts(rr)
+    if not mask.any() or mask.all():
+        return rr.copy(), mask
+    idx = np.arange(len(rr))
+    corrected = rr.copy()
+    corrected[mask] = np.interp(idx[mask], idx[~mask], rr[~mask])
+    return corrected, mask
+
+
 def clean_rr_intervals(
     rr_intervals: np.ndarray,
     min_rr: float = 300,
     max_rr: float = 2000,
-    max_diff_percent: float = 20,
     return_quality: bool = False
 ):
     """
     R-R間隔の外れ値を検出・補正
 
-    HRV Task Force (1996) の基準に基づく外れ値除外：
-    - 生理学的に不可能な値を除外
-    - 急激な変化を補間
+    次のどちらかに当たる拍を外れ値とし、線形補間で置き換える：
+    - 生理学的に不可能な値（min_rr 未満、max_rr 超）
+    - 前後5拍の中央値から20%以上外れた値（``detect_rr_artifacts``）
 
     Parameters
     ----------
@@ -362,9 +409,6 @@ def clean_rr_intervals(
     max_rr : float, default 2000
         最大R-R間隔（ms）これより大きい値は外れ値
         2000ms = 30 bpm
-    max_diff_percent : float, default 20
-        前の値との最大変化率（%）
-        これを超える変化は外れ値の可能性
     return_quality : bool, default False
         True: 品質統計も返す (rr_clean, quality_stats)
         False: クリーニング済み配列のみ返す (rr_clean)
@@ -393,12 +437,8 @@ def clean_rr_intervals(
     # 1. 絶対的な閾値による外れ値除外
     outliers = (rr_clean < min_rr) | (rr_clean > max_rr)
 
-    # 2. 前の値との変化率による外れ値検出
-    if len(rr_clean) > 1:
-        diff_percent = np.abs(np.diff(rr_clean) / rr_clean[:-1]) * 100
-        # 最初の要素はチェックできないので、2番目以降にTrueを追加
-        sudden_change = np.concatenate([[False], diff_percent > max_diff_percent])
-        outliers = outliers | sudden_change
+    # 2. 局所中央値からの外れによる検出（拍の取りこぼしなど）
+    outliers = outliers | detect_rr_artifacts(rr_clean)
 
     # 品質統計の計算
     if return_quality:
