@@ -141,6 +141,7 @@ class MeditationReportRenderer:
                     'good_ratio': hsi_data.get('good_ratio', 0.0),
                     'statistics': hsi_data.get('statistics'),
                     'rr_quality_stats': results.get('rr_quality_stats'),
+                    'rr_unreliable': results.get('rr_unreliable', False),
                     'amplitude_statistics': (
                         artifact.get('amplitude_statistics') if artifact else None
                     ),
@@ -221,7 +222,9 @@ class MeditationReportRenderer:
             context['indicators'] = indicators
 
         # fNIRS
-        if 'fnirs_stats' in results or 'fnirs_img' in results:
+        if results.get('fnirs_unrecorded'):
+            context['fnirs'] = {'unrecorded': True}
+        elif 'fnirs_stats' in results or 'fnirs_img' in results:
             context['fnirs'] = {
                 'img': results.get('fnirs_img'),
                 'stats': results.get('fnirs_stats'),

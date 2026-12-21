@@ -283,12 +283,11 @@ def get_hrv_data(df: pd.DataFrame,
         # 推奨: R-R間隔から計算（汎用的）
         if clean_artifacts:
             # R-R間隔の外れ値を検出・補正
-            # HRV Task Force (1996) の基準に基づく
+            # 絶対閾値と、前後5拍の中央値との相対差（20%以上）で判定する
             rr_intervals_clean, quality_stats = clean_rr_intervals(
                 rr_intervals,
                 min_rr=300,   # 最小R-R間隔 (ms) → 200 bpm上限
                 max_rr=2000,  # 最大R-R間隔 (ms) → 30 bpm下限
-                max_diff_percent=20,  # 前の値との最大変化率 (%)
                 return_quality=True
             )
 

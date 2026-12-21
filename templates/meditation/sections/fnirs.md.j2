@@ -1,5 +1,9 @@
 ## 🩸 血流動態分析 (fNIRS)
 
+{% if fnirs.unrecorded %}
+⚠️ この回のfNIRSは記録されていません（光のデータが全区間で一定でした）。
+
+{% else %}
 {% if fnirs.img %}
 ### HbO/HbR時系列
 
@@ -53,5 +57,6 @@
 
 > **LI (Laterality Index)**: LI = (右 - 左) / (右 + 左)。範囲は-1～+1で、正値は右半球優位、負値は左半球優位を示します。
 
+{% endif %}
 {% endif %}
 {% endif %}

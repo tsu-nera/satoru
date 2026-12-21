@@ -7,6 +7,7 @@ results をコピーして最後にマージしてはいけない）。
 """
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 from lib import (
@@ -28,10 +29,28 @@ from lib.visualization import (
 
 from .step import analysis_step
 
+#: R-R間隔の外れ値率（%）がこれを超えた回は、補間してもHRV・呼吸の値を信頼できないとみなす。
+#: 根拠: SelfLoops 22回分に clean_rr_intervals の判定（前後5拍の中央値との差20%以上）を当てると、
+#: HRVが読めない2回が 7.9% と 14.7%、残りは 4.7% 以下だった。判定方法を変えたら決め直すこと。
+RR_OUTLIER_LIMIT_PERCENT = 5.0
+
+#: fNIRS解析に使うOpticsチャネル（get_optics_data のキー）
+FNIRS_CHANNELS = ('left_730', 'left_850', 'right_730', 'right_850')
+
 
 def _usable_selfloops(selfloops_data):
     """SelfLoopsファイルが存在しデータ行を持つか（ヘッダーだけの空ファイルは「無し」扱い）。"""
     return bool(selfloops_data) and selfloops_data.exists() and has_selfloops_rows(str(selfloops_data))
+
+
+def _is_optics_unrecorded(optics_data):
+    """使用する4チャネルがすべて全区間で一定（または有効値なし）なら True。"""
+    for channel in FNIRS_CHANNELS:
+        values = np.asarray(optics_data[channel], dtype=float)
+        values = values[np.isfinite(values)]
+        if values.size > 0 and values.min() != values.max():
+            return False
+    return True
 
 
 @analysis_step('fNIRS解析', exceptions=(KeyError,))
@@ -40,6 +59,11 @@ def analyze_fnirs(df, img_dir, results):
     fnirs_results = None
     optics_data = get_optics_data(df)
     if optics_data and len(optics_data['time']) > 0:
+        if _is_optics_unrecorded(optics_data):
+            print('⚠️  fNIRS解析スキップ: Opticsの値が全区間で一定です（光のデータが記録されていません）')
+            results['fnirs_unrecorded'] = True
+            return None
+
         print('計算中: fNIRS統計...')
         fnirs_results = compute_fnirs(optics_data)
 
@@ -143,6 +167,11 @@ def analyze_hrv(df, img_dir, results, selfloops_data, hr_data):
             quality_stats = hrv_data['quality_stats']
             print(f"  R-R間隔品質: {quality_stats['quality_rate']:.1f}% "
                   f"({quality_stats['outliers_count']}/{quality_stats['total_intervals']} outliers)")
+            if quality_stats['outliers_percent'] > RR_OUTLIER_LIMIT_PERCENT:
+                results['rr_unreliable'] = True
+                print(f"⚠️  R-R間隔の外れ値率が{quality_stats['outliers_percent']:.1f}%で"
+                      f"{RR_OUTLIER_LIMIT_PERCENT:.0f}%を超えています。HRV・呼吸の値は信頼できないため、"
+                      "session_logには書きません")
 
         # セッション時間チェック
         total_duration = hrv_data['time'][-1] - hrv_data['time'][0]
